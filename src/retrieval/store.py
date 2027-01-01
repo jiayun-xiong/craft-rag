@@ -80,3 +80,61 @@ def load(path):
 
 def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf8")
+
+
+def current_snapshot(root=DEFAULT_INDEX):
+    pointer = Path(root) / "CURRENT"
+    if not pointer.exists():
+        raise FileNotFoundError("知识库尚未建库，请先执行入库或上传 PDF")
+    return Path(root) / pointer.read_text(encoding="utf8").strip()
+
+
+def library_summary(root=DEFAULT_INDEX):
+    """Return structured stats and per-document inventory for the active snapshot."""
+    root = Path(root)
+    pointer = root / "CURRENT"
+    if not pointer.exists():
+        return {
+            "snapshot": None,
+            "model": config().get("EMBED_MODEL", ""),
+            "has_dense": False,
+            "total_chunks": 0,
+            "text_chunks": 0,
+            "table_rows": 0,
+            "total_pages": 0,
+            "documents": [],
+        }
+    dest = current_snapshot(root)
+    manifest = load(dest / "manifest.json")
+    chunks = load(dest / "chunks.json")
+    by_doc = {}
+    for c in chunks.values():
+        src = c["source"]
+        entry = by_doc.setdefault(src, {"source": src, "pages": set(), "text_chunks": 0, "table_rows": 0})
+        entry["pages"].add(int(c["page"]))
+        if c.get("kind") == "table_row":
+            entry["table_rows"] += 1
+        else:
+            entry["text_chunks"] += 1
+    documents = []
+    for src in sorted(by_doc):
+        item = by_doc[src]
+        pages = sorted(item["pages"])
+        documents.append({
+            "source": src,
+            "pages": pages,
+            "page_count": len(pages),
+            "text_chunks": item["text_chunks"],
+            "table_rows": item["table_rows"],
+            "total_chunks": item["text_chunks"] + item["table_rows"],
+        })
+    return {
+        "snapshot": dest.name,
+        "model": manifest.get("model", ""),
+        "has_dense": manifest.get("has_dense", (dest / "chroma").exists()),
+        "total_chunks": len(chunks),
+        "text_chunks": sum(d["text_chunks"] for d in documents),
+        "table_rows": sum(d["table_rows"] for d in documents),
+        "total_pages": sum(d["page_count"] for d in documents),
+        "documents": documents,
+    }

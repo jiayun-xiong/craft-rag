@@ -24,8 +24,11 @@ def search(query, root, mode, k, candidate_k=20, backend="api"):
         return sparse_search(load(dest / "bm25.json"), query, depth)
 
     def dense():
+        manifest = load(dest / "manifest.json")
+        if not manifest.get("has_dense", (dest / "chroma").exists()):
+            raise ValueError("当前快照仅包含 BM25 稀疏索引，请切换为 BM25 模式或配置向量接口后重新建库")
         cfg = config()
-        if cfg["EMBED_MODEL"] != load(dest / "manifest.json")["model"]:
+        if cfg["EMBED_MODEL"] != manifest["model"]:
             raise ValueError("查询模型与索引模型不同")
         with httpx.Client(timeout=45) as client:
             vec = vectors(client, cfg, [query])

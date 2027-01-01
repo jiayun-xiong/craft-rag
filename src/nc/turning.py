@@ -129,13 +129,136 @@ def verify(code, sections, setup):
     return stock
 
 
-def compile_job(path, setup, root=DEFAULT_INDEX):
-    sections=contour(path)
-    query=f"{setup.material} HB{setup.hardness_hb:g} HB180～280 负角外圆一般精加工 MC6015 FP 切削速度 每转进给 切削深度"
-    h,limits=conditions(search(query,root,"rerank",5)["rerank"])
-    passes=plan(sections,setup,limits)
-    nc=postprocess(passes,setup)
-    result=verify(nc,sections,setup)
-    return nc,dict(profile=setup.profile,setup=setup.model_dump(),source=h["source"],page=h["page"],
-                   table=h["table"],row=h["row"],evidence=h["text"],passes_xz_mm=passes,
-                   replay_diameters_mm=result,validation="理想刀尖二维外径回放；需目标控制器仿真和装夹复核")
+def render_toolpath_svg(sections, setup, passes):
+    """Render an interactive-quality 2D X/Z shaft contour and G00/G01 toolpath SVG."""
+    w, h = 640, 270
+    pad_l, pad_r, pad_t, pad_b = 58, 48, 34, 42
+    z_min = -setup.free_length_mm
+    z_max = 6.0
+    r_max = (setup.stock_diameter_mm + 8.0) / 2.0
+
+    def sx(z):
+        return pad_l + (z - z_min) / (z_max - z_min) * (w - pad_l - pad_r)
+
+    cy = pad_t + (h - pad_t - pad_b) / 2.0
+    scale_r = (h - pad_t - pad_b) / (2.0 * r_max)
+
+    def sy_top(r):
+        return cy - r * scale_r
+
+    def sy_bot(r):
+        return cy + r * scale_r
+
+    stock_r = setup.stock_diameter_mm / 2.0
+    clear_r = (setup.stock_diameter_mm + 4.0) / 2.0
+    jaw_z = -(setup.free_length_mm - 3.0)
+
+    # Finished outer contour (top half and mirrored bottom half)
+    top_pts = [(0.0, sections[0][1] / 2.0)]
+    for i, (end_z, d) in enumerate(sections):
+        r = d / 2.0
+        top_pts.append((end_z, r))
+        if i + 1 < len(sections):
+            top_pts.append((end_z, sections[i + 1][1] / 2.0))
+    last_z = sections[-1][0]
+    top_pts.append((last_z, stock_r))
+    top_pts.append((z_min, stock_r))
+    poly_pts = (
+        [(sx(z), sy_top(r)) for z, r in top_pts]
+        + [(sx(z), sy_bot(r)) for z, r in reversed(top_pts)]
+    )
+    poly_str = " ".join(f"{x:.1f},{y:.1f}" for x, y in poly_pts)
+
+    # Toolpath segments on upper X+ half
+    rapid_paths = []
+    feed_paths = []
+    cur_z, cur_r = 2.0, clear_r
+    for d, end_z in passes:
+        r = d / 2.0
+        rapid_paths.append((cur_z, cur_r, 2.0, r))
+        feed_paths.append((2.0, r, end_z, r))
+        feed_paths.append((end_z, r, 2.0, r))
+        rapid_paths.append((2.0, r, 2.0, clear_r))
+        cur_z, cur_r = 2.0, clear_r
+
+    parts = [
+        f'<svg viewBox="0 0 {w} {h}" width="100%" xmlns="http://www.w3.org/2000/svg" '
+        f'style="background:#fbfdfc;border:1px solid #d4ded9;border-radius:10px;display:block">',
+        # Chuck safety zone
+        f'<rect x="{sx(z_min):.1f}" y="{pad_t}" width="{max(2.0, sx(jaw_z)-sx(z_min)):.1f}" '
+        f'height="{h-pad_t-pad_b}" fill="#fee2e2" opacity="0.65"/>',
+        f'<line x1="{sx(jaw_z):.1f}" y1="{pad_t}" x2="{sx(jaw_z):.1f}" y2="{h-pad_b}" '
+        f'stroke="#dc2626" stroke-width="1.2" stroke-dasharray="4 3"/>',
+        # Raw stock silhouette
+        f'<rect x="{sx(z_min):.1f}" y="{sy_top(stock_r):.1f}" '
+        f'width="{sx(0)-sx(z_min):.1f}" height="{sy_bot(stock_r)-sy_top(stock_r):.1f}" '
+        f'fill="#e2e8f0" fill-opacity="0.38" stroke="#64748b" stroke-width="1.2" stroke-dasharray="5 3"/>',
+        # Finished shaft profile
+        f'<polygon points="{poly_str}" fill="#17675e" fill-opacity="0.22" stroke="#115e59" stroke-width="2"/>',
+        # Z centerline & Z0 datum
+        f'<line x1="{pad_l-14}" y1="{cy:.1f}" x2="{w-pad_r+18}" y2="{cy:.1f}" '
+        f'stroke="#475569" stroke-width="1" stroke-dasharray="8 4 2 4"/>',
+        f'<line x1="{sx(0):.1f}" y1="{pad_t-4}" x2="{sx(0):.1f}" y2="{h-pad_b+4}" '
+        f'stroke="#0f172a" stroke-width="1" stroke-dasharray="2 2" opacity="0.5"/>',
+    ]
+    for z1, r1, z2, r2 in rapid_paths:
+        parts.append(
+            f'<line x1="{sx(z1):.1f}" y1="{sy_top(r1):.1f}" x2="{sx(z2):.1f}" y2="{sy_top(r2):.1f}" '
+            f'stroke="#d97706" stroke-width="1.4" stroke-dasharray="4 3"/>'
+        )
+    for z1, r1, z2, r2 in feed_paths:
+        parts.append(
+            f'<line x1="{sx(z1):.1f}" y1="{sy_top(r1):.1f}" x2="{sx(z2):.1f}" y2="{sy_top(r2):.1f}" '
+            f'stroke="#059669" stroke-width="2.2"/>'
+        )
+
+    # Dimension labels for each stepped section
+    prev_z = 0.0
+    for end_z, d in sections:
+        mid_z = (prev_z + end_z) / 2.0
+        parts.append(
+            f'<text x="{sx(mid_z):.1f}" y="{sy_bot(d/2.0)+15:.1f}" text-anchor="middle" '
+            f'font-size="11" fill="#0f172a" font-family="ui-monospace,monospace">Ø{d:g}</text>'
+        )
+        parts.append(
+            f'<text x="{sx(end_z):.1f}" y="{h-12}" text-anchor="middle" '
+            f'font-size="10" fill="#475569" font-family="ui-monospace,monospace">Z{end_z:g}</text>'
+        )
+        prev_z = end_z
+
+    parts += [
+        f'<text x="{sx(0):.1f}" y="{h-12}" text-anchor="middle" font-size="10" fill="#0f172a">Z0</text>',
+        f'<text x="{sx(jaw_z)+4:.1f}" y="{pad_t+13}" font-size="10" fill="#b91c1c">卡爪安全界 Z{jaw_z:g}</text>',
+        # Legend bar
+        f'<text x="{pad_l}" y="19" font-size="11" font-weight="600" fill="#0f172a">'
+        f'二维外圆轮廓与刀路回放（毛坯 Ø{setup.stock_diameter_mm:g} · 伸出 {setup.free_length_mm:g} mm · {len(passes)} 刀）</text>',
+        f'<line x1="420" y1="15" x2="442" y2="15" stroke="#059669" stroke-width="2.2"/>'
+        f'<text x="446" y="19" font-size="10" fill="#334155">G01 切削</text>',
+        f'<line x1="504" y1="15" x2="526" y2="15" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 3"/>'
+        f'<text x="530" y="19" font-size="10" fill="#334155">G00 快移</text>',
+        "</svg>",
+    ]
+    return "".join(parts)
+
+
+def compile_job(path, setup, root=DEFAULT_INDEX, mode="rerank"):
+    sections = contour(path)
+    query = f"{setup.material} HB{setup.hardness_hb:g} HB180～280 负角外圆一般精加工 MC6015 FP 切削速度 每转进给 切削深度"
+    h, limits = conditions(search(query, root, mode, 5)[mode])
+    passes = plan(sections, setup, limits)
+    nc = postprocess(passes, setup)
+    result = verify(nc, sections, setup)
+    svg = render_toolpath_svg(sections, setup, passes)
+    return nc, dict(
+        profile=setup.profile,
+        setup=setup.model_dump(),
+        source=h["source"],
+        page=h["page"],
+        table=h["table"],
+        row=h["row"],
+        evidence=h["text"],
+        passes_xz_mm=passes,
+        replay_diameters_mm=result,
+        svg=svg,
+        validation="理想刀尖二维外径回放；需目标控制器仿真和装夹复核",
+    )
