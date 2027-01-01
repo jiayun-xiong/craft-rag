@@ -1,0 +1,13 @@
+{
+  "profile": "Haas-XZ-demo-v1",
+  "material": "SS400",
+  "hardness_hb": 150,
+  "tool": "MC6015 FP",
+  "operation": "7°正角外圆一般精加工",
+  "stock_diameter_mm": 32,
+  "free_length_mm": 50,
+  "rpm": 2800,
+  "feed_mm_rev": 0.12,
+  "multi_pass": false,
+  "finish_allowance_mm": 0.0
+}

@@ -112,7 +112,7 @@ class P0FeatureTests(TestCase):
             self.assertEqual(verify(code, sections, job), expected)
             svg = render_toolpath_svg(sections, job, passes)
             self.assertIn("<svg", svg)
-            self.assertIn("G01 切削", svg)
+            self.assertIn("G01 精车", svg)
         with self.assertRaisesRegex(ValueError, "直线"):
             contour(ROOT / "examples/圆弧轮廓_拦截样例.dxf")
 

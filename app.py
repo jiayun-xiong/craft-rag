@@ -36,11 +36,18 @@ MODE_CHOICES = [
 ]
 
 SAMPLE_CHOICES = [
-    ("两阶外圆.dxf（内置教学样件）", "两阶外圆.dxf"),
-    ("三阶外圆.dxf（多阶外圆样件）", "三阶外圆.dxf"),
+    ("两阶外圆.dxf（单道精车教学样件）", "两阶外圆.dxf"),
+    ("三阶外圆.dxf（三阶精车样件）", "三阶外圆.dxf"),
+    ("深余量多刀阶梯轴.dxf（自动分层粗+精车演示）", "深余量多刀阶梯轴.dxf"),
     ("圆弧轮廓_拦截样例.dxf（安全防错演示）", "圆弧轮廓_拦截样例.dxf"),
     ("使用下方上传的自定义 DXF", "__upload__"),
 ]
+
+JOB_PRESETS = {
+    "S45C 碳钢 · 负角 MC6015 FP · 单道一般精加工": ("两阶外圆.dxf", "教学工单.json"),
+    "S45C 碳钢 · 负角 MC6025 FP · 不稳定精加工（多刀粗+精车）": ("深余量多刀阶梯轴.dxf", "多刀工单_MC6025.json"),
+    "SS400 软钢 · 7°正角 MC6015 FP · 一般精加工": ("两阶外圆.dxf", "软钢正角工单_SS400.json"),
+}
 
 
 def _format_pages(pages):
@@ -304,9 +311,21 @@ def generate(sample_choice, dxf, config_text, nc_mode, settings=None):
     card_data = json.loads((path / "工序卡.json").read_text(encoding="utf-8"))
     svg_path = path / "刀路回放.svg"
     svg_html = svg_path.read_text(encoding="utf-8") if svg_path.exists() else EMPTY_SVG
+    limits = card_data.get("matched_limits") or {}
+    passes_detail = card_data.get("passes_detail") or []
+    n_rough = sum(1 for p in passes_detail if p.get("stage") == "rough")
+    n_fin = len(passes_detail) - n_rough
+    lim_txt = (
+        f" · 核对范围 vc={limits['vc_m_min'][0]}–{limits['vc_m_min'][1]} m/min，"
+        f"f={limits['feed_mm_rev'][0]}–{limits['feed_mm_rev'][1]} mm/rev，"
+        f"ap={limits['ap_mm'][0]}–{limits['ap_mm'][1]} mm"
+        if limits
+        else ""
+    )
     ev_card = (
-        f'<div class="info-notice"><strong>工艺依据已核对：</strong>'
-        f'{html.escape(card_data["source"])} · 第 {card_data["page"]} 页 · 表 {html.escape(str(card_data["table"]))} 第 {card_data["row"]} 行<br>'
+        f'<div class="info-notice"><strong>工艺依据已核对（粗车 {n_rough} 刀 / 精车 {n_fin} 刀）：</strong>'
+        f'{html.escape(card_data["source"])} · 第 {card_data["page"]} 页 · 表 {html.escape(str(card_data["table"]))} 第 {card_data["row"]} 行'
+        f'{html.escape(lim_txt)}<br>'
         f'<span style="font-size:12.5px">{html.escape(card_data["evidence"])}</span></div>'
     )
     code_html = f'<pre class="nc-preview-code">{html.escape(nc_text)}</pre>'
@@ -470,7 +489,12 @@ def create_app():
             with gr.Tab("外圆 NC 工单"):
                 with gr.Row(elem_classes="bench-row"):
                     with gr.Column(scale=2, elem_classes="work-card"):
-                        gr.Markdown("## 零件轮廓与工单配置")
+                        gr.Markdown("## 零件轮廓与多工况工单配置")
+                        preset_job = gr.Dropdown(
+                            choices=list(JOB_PRESETS.keys()),
+                            value=list(JOB_PRESETS.keys())[0],
+                            label="一键加载工况与样件模板（支持负角/正角、多材料、多刀粗精车）",
+                        )
                         sample_radio = gr.Radio(
                             choices=SAMPLE_CHOICES,
                             value="两阶外圆.dxf",
@@ -483,14 +507,14 @@ def create_app():
                             label="工艺参数检索模式",
                         )
                         setup = gr.Textbox(
-                            label="工单配置 · JSON",
-                            lines=7,
+                            label="工单配置 · JSON（支持 multi_pass 与 finish_allowance_mm）",
+                            lines=9,
                             value=(EXAMPLES / "教学工单.json").read_text(encoding="utf-8"),
                         )
                         button = gr.Button("校验参数并生成 NC", variant="primary")
                         gr.Markdown(
                             "**教学工位约定**：Haas 两轴外圆车削，毫米直径编程，G54 端面零点，T0101。"
-                            "图纸使用 `TURN_PROFILE` 开放轮廓，内置防穿料、防超切深与卡爪边界校验。"
+                            "支持从三菱 B196C 负角/7°正角参数表动态匹配材料、硬度、牌号与断屑槽，内置分层粗精车与防穿料回放校验。"
                         )
                     with gr.Column(scale=3, elem_classes="work-card"):
                         gr.Markdown("## 二维刀路回放与生成文件")
@@ -500,6 +524,15 @@ def create_app():
                         with gr.Row():
                             code = gr.File(label="下载数控程序 · O0701.nc", interactive=False)
                             card = gr.File(label="下载工序卡与原文依据 · JSON", interactive=False)
+                preset_job.change(
+                    lambda k: (
+                        JOB_PRESETS[k][0],
+                        (EXAMPLES / JOB_PRESETS[k][1]).read_text(encoding="utf-8"),
+                    ),
+                    inputs=[preset_job],
+                    outputs=[sample_radio, setup],
+                    api_name=False,
+                )
                 button.click(
                     generate,
                     [sample_radio, drawing, setup, nc_mode, settings],
