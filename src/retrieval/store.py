@@ -5,6 +5,8 @@ import re
 import unicodedata
 from pathlib import Path
 
+from src.model_settings import effective_config
+
 import chromadb
 from chromadb.config import Settings
 from dotenv import dotenv_values
@@ -47,7 +49,7 @@ def sparse_search(postings, query, k):
 
 
 def config():
-    return {**dotenv_values(ROOT / ".env"), **os.environ}
+    return effective_config({**dotenv_values(ROOT / ".env"), **os.environ})
 
 
 def vectors(client, cfg, texts):
