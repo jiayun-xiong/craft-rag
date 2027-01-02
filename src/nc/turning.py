@@ -367,34 +367,37 @@ def render_toolpath_svg(sections, setup: Setup, passes, detailed=None):
 
     parts = [
         f'<svg viewBox="0 0 {w} {h}" width="100%" xmlns="http://www.w3.org/2000/svg" '
-        f'style="background:#fbfdfc;border:1px solid #d4ded9;border-radius:10px;display:block">',
+        f'style="background:#fcfcfd;border:1px solid #e5e7eb;border-radius:10px;display:block">',
+        '<defs><pattern id="cad-grid" width="20" height="20" patternUnits="userSpaceOnUse">'
+        '<path d="M 20 0 L 0 0 0 20" fill="none" stroke="#f1f5f9" stroke-width="1"/></pattern></defs>',
+        f'<rect x="0" y="0" width="{w}" height="{h}" fill="url(#cad-grid)"/>',
         f'<rect x="{sx(z_min):.1f}" y="{pad_t}" width="{max(2.0, sx(jaw_z)-sx(z_min)):.1f}" '
-        f'height="{h-pad_t-pad_b}" fill="#fee2e2" opacity="0.65"/>',
+        f'height="{h-pad_t-pad_b}" fill="#fef2f2" opacity="0.85"/>',
         f'<line x1="{sx(jaw_z):.1f}" y1="{pad_t}" x2="{sx(jaw_z):.1f}" y2="{h-pad_b}" '
-        f'stroke="#dc2626" stroke-width="1.2" stroke-dasharray="4 3"/>',
+        f'stroke="#ef4444" stroke-width="1" stroke-dasharray="4 3"/>',
         f'<rect x="{sx(z_min):.1f}" y="{sy_top(stock_r):.1f}" '
         f'width="{sx(0)-sx(z_min):.1f}" height="{sy_bot(stock_r)-sy_top(stock_r):.1f}" '
-        f'fill="#e2e8f0" fill-opacity="0.38" stroke="#64748b" stroke-width="1.2" stroke-dasharray="5 3"/>',
-        f'<polygon points="{poly_str}" fill="#17675e" fill-opacity="0.22" stroke="#115e59" stroke-width="2"/>',
+        f'fill="#f1f5f9" fill-opacity="0.55" stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="4 3"/>',
+        f'<polygon points="{poly_str}" fill="#0f766e" fill-opacity="0.14" stroke="#0f172a" stroke-width="1.8"/>',
         f'<line x1="{pad_l-14}" y1="{cy:.1f}" x2="{w-pad_r+18}" y2="{cy:.1f}" '
-        f'stroke="#475569" stroke-width="1" stroke-dasharray="8 4 2 4"/>',
+        f'stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="8 4 2 4"/>',
         f'<line x1="{sx(0):.1f}" y1="{pad_t-4}" x2="{sx(0):.1f}" y2="{h-pad_b+4}" '
-        f'stroke="#0f172a" stroke-width="1" stroke-dasharray="2 2" opacity="0.5"/>',
+        f'stroke="#64748b" stroke-width="0.9" stroke-dasharray="2 2" opacity="0.6"/>',
     ]
     for z1, r1, z2, r2 in rapid_paths:
         parts.append(
             f'<line x1="{sx(z1):.1f}" y1="{sy_top(r1):.1f}" x2="{sx(z2):.1f}" y2="{sy_top(r2):.1f}" '
-            f'stroke="#d97706" stroke-width="1.3" stroke-dasharray="4 3"/>'
+            f'stroke="#d97706" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.85"/>'
         )
     for z1, r1, z2, r2 in rough_paths:
         parts.append(
             f'<line x1="{sx(z1):.1f}" y1="{sy_top(r1):.1f}" x2="{sx(z2):.1f}" y2="{sy_top(r2):.1f}" '
-            f'stroke="#2563eb" stroke-width="1.8" opacity="0.88"/>'
+            f'stroke="#2563eb" stroke-width="1.7" opacity="0.85"/>'
         )
     for z1, r1, z2, r2 in finish_paths:
         parts.append(
             f'<line x1="{sx(z1):.1f}" y1="{sy_top(r1):.1f}" x2="{sx(z2):.1f}" y2="{sy_top(r2):.1f}" '
-            f'stroke="#059669" stroke-width="2.3"/>'
+            f'stroke="#0f766e" stroke-width="2.2"/>'
         )
 
     prev_z = 0.0
@@ -402,27 +405,27 @@ def render_toolpath_svg(sections, setup: Setup, passes, detailed=None):
         mid_z = (prev_z + end_z) / 2.0
         parts.append(
             f'<text x="{sx(mid_z):.1f}" y="{sy_bot(d/2.0)+15:.1f}" text-anchor="middle" '
-            f'font-size="11" fill="#0f172a" font-family="ui-monospace,monospace">Ø{d:g}</text>'
+            f'font-size="11" font-weight="600" fill="#111827" font-family="ui-monospace,monospace">Ø{d:g}</text>'
         )
         parts.append(
             f'<text x="{sx(end_z):.1f}" y="{h-12}" text-anchor="middle" '
-            f'font-size="10" fill="#475569" font-family="ui-monospace,monospace">Z{end_z:g}</text>'
+            f'font-size="10" fill="#64748b" font-family="ui-monospace,monospace">Z{end_z:g}</text>'
         )
         prev_z = end_z
 
     n_rough = sum(1 for p in (detailed or []) if p["stage"] == "rough")
     n_fin = len(passes) - n_rough
     parts += [
-        f'<text x="{sx(0):.1f}" y="{h-12}" text-anchor="middle" font-size="10" fill="#0f172a">Z0</text>',
-        f'<text x="{sx(jaw_z)+4:.1f}" y="{pad_t+13}" font-size="10" fill="#b91c1c">卡爪安全界 Z{jaw_z:g}</text>',
-        f'<text x="{pad_l}" y="20" font-size="11" font-weight="600" fill="#0f172a">'
-        f'二维轮廓与刀路（毛坯 Ø{setup.stock_diameter_mm:g} · 粗车 {n_rough} 刀 / 精车 {n_fin} 刀）</text>',
-        '<line x1="392" y1="16" x2="412" y2="16" stroke="#2563eb" stroke-width="2"/>'
-        '<text x="416" y="20" font-size="10" fill="#334155">G01 粗车</text>',
-        '<line x1="472" y1="16" x2="492" y2="16" stroke="#059669" stroke-width="2.3"/>'
-        '<text x="496" y="20" font-size="10" fill="#334155">G01 精车</text>',
-        '<line x1="552" y1="16" x2="572" y2="16" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 3"/>'
-        '<text x="576" y="20" font-size="10" fill="#334155">G00 快移</text>',
+        f'<text x="{sx(0):.1f}" y="{h-12}" text-anchor="middle" font-size="10" font-weight="600" fill="#111827">Z0</text>',
+        f'<text x="{sx(jaw_z)+4:.1f}" y="{pad_t+13}" font-size="10" fill="#dc2626">卡爪安全界 Z{jaw_z:g}</text>',
+        f'<text x="{pad_l}" y="22" font-size="11.5" font-weight="600" fill="#111827">'
+        f'二维轮廓与刀路仿真（毛坯 Ø{setup.stock_diameter_mm:g} · 粗车 {n_rough} 刀 / 精车 {n_fin} 刀）</text>',
+        '<line x1="398" y1="18" x2="418" y2="18" stroke="#2563eb" stroke-width="1.8"/>'
+        '<text x="422" y="22" font-size="10" fill="#4b5563">G01 粗车</text>',
+        '<line x1="478" y1="18" x2="498" y2="18" stroke="#0f766e" stroke-width="2.2"/>'
+        '<text x="502" y="22" font-size="10" fill="#4b5563">G01 精车</text>',
+        '<line x1="558" y1="18" x2="578" y2="18" stroke="#d97706" stroke-width="1.3" stroke-dasharray="3 3"/>'
+        '<text x="582" y="22" font-size="10" fill="#4b5563">G00 快移</text>',
         "</svg>",
     ]
     return "".join(parts)
