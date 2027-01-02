@@ -388,18 +388,19 @@ def render_toolpath_svg(sections, setup: Setup, passes, detailed=None):
         "</defs>",
         # Drafting grid background
         f'<rect x="0" y="{hud_h}" width="{w}" height="{h - hud_h}" fill="url(#cad-major)"/>',
-        # Top dark precision HUD bar
-        f'<rect x="0" y="0" width="{w}" height="{hud_h}" fill="#0f172a"/>',
-        '<rect x="14" y="13" width="8" height="8" rx="2" fill="#3b82f6"/>',
-        f'<text x="29" y="21.5" font-size="11.5" font-weight="600" fill="#f8fafc" '
-        f'font-family="SF Mono,Menlo,ui-monospace,monospace" letter-spacing="0.03em">'
-        f'CAD SIM · 毛坯 Ø{setup.stock_diameter_mm:g} · 粗车 {n_rough} 刀 / 精车 {n_fin} 刀</text>',
-        '<line x1="414" y1="18" x2="432" y2="18" stroke="#60a5fa" stroke-width="2"/>'
-        '<text x="437" y="21.5" font-size="10.5" fill="#cbd5e1">G01 粗车</text>',
-        '<line x1="496" y1="18" x2="514" y2="18" stroke="#34d399" stroke-width="2.4"/>'
-        '<text x="519" y="21.5" font-size="10.5" fill="#cbd5e1">G01 精车</text>',
-        '<line x1="578" y1="18" x2="596" y2="18" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="3 3"/>'
-        '<text x="601" y="21.5" font-size="10.5" fill="#cbd5e1">G00 快移</text>',
+        # Top light precision drafting header strip
+        f'<rect x="0" y="0" width="{w}" height="{hud_h}" fill="#f4f6fa"/>',
+        f'<line x1="0" y1="{hud_h}" x2="{w}" y2="{hud_h}" stroke="#e2e8f0" stroke-width="1"/>',
+        '<rect x="14" y="13" width="8" height="8" rx="2" fill="#2563eb"/>',
+        f'<text x="29" y="21.5" font-size="11.5" font-weight="600" fill="#0f172a" '
+        f'font-family="SF Mono,Menlo,ui-monospace,monospace" letter-spacing="0.02em">'
+        f'毛坯 Ø{setup.stock_diameter_mm:g} · 粗车 {n_rough} 刀 / 精车 {n_fin} 刀</text>',
+        '<line x1="414" y1="18" x2="432" y2="18" stroke="#2563eb" stroke-width="2"/>'
+        '<text x="437" y="21.5" font-size="10.5" fill="#475569">G01 粗车</text>',
+        '<line x1="496" y1="18" x2="514" y2="18" stroke="#059669" stroke-width="2.4"/>'
+        '<text x="519" y="21.5" font-size="10.5" fill="#475569">G01 精车</text>',
+        '<line x1="578" y1="18" x2="596" y2="18" stroke="#d97706" stroke-width="1.5" stroke-dasharray="3 3"/>'
+        '<text x="601" y="21.5" font-size="10.5" fill="#475569">G00 快移</text>',
         # Chuck jaw exclusion zone
         f'<rect x="{sx(z_min):.1f}" y="{pad_t - 6}" width="{max(4.0, sx(jaw_z)-sx(z_min)):.1f}" '
         f'height="{h - pad_t - pad_b + 12}" fill="url(#cad-danger)"/>',
