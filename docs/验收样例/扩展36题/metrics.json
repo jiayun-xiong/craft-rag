@@ -1,0 +1,15 @@
+{
+  "mode": "rerank",
+  "n": 36,
+  "median_s": 2.0060000000000002,
+  "p95_s": 6.733,
+  "max_s": 7.697,
+  "within15": 36,
+  "rss_peak_mib": 214.75,
+  "errors": 0,
+  "all_expected_pages": 28,
+  "multiturn_total": 6,
+  "multiturn_page_hits": 5,
+  "out_of_scope_refusals": 4,
+  "gated_refusals": 5
+}
