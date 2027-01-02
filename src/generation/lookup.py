@@ -7,7 +7,7 @@ import pymupdf
 
 def lookup(query, hits):
     ids = re.findall(r"\bO\d{3,6}\b", unicodedata.normalize("NFKC",query),re.I|re.ASCII)
-    if len(ids)==1 and "程序号" in query and any(w in query for w in ("唯一","重名","重复")):
+    if len(ids)==1 and ("程序号" in query or "程序编号" in query) and any(w in query for w in ("唯一","重名","重复")):
         refs={}
         for i,h in enumerate(hits,1):
             if re.search(r"(?<![A-Z0-9])"+ids[0]+r"(?![A-Z0-9])",h["text"],re.I):

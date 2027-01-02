@@ -14,7 +14,7 @@ from src.retrieval.store import DEFAULT_INDEX, ROOT, config
 
 
 VALID_MODES = ("rerank", "hybrid", "dense", "bm25")
-DEFAULT_MIN_RERANK_SCORE = 0.05
+DEFAULT_MIN_RERANK_SCORE = 0.005
 
 
 class Finding(BaseModel):
@@ -124,7 +124,11 @@ def ask(query, history=(), root=DEFAULT_INDEX, mode="rerank", min_rerank_score=N
         messages = [
             {
                 "role": "system",
-                "content": "结合历史把最后一句改成独立检索问题。保留材料、型号和工况。切换话题时仅用新问题。直接输出问题，不作答。",
+                "content": (
+                    "结合历史把最后一句改成独立检索问题。保留所属零件、手册或工况条件；"
+                    "若最后一句询问同一零件的另一特征或工序，只补全零件/案例名，不要把上一轮的具体尺寸或螺纹规格拼进新特征；"
+                    "切换话题时仅用新问题。直接输出问题，不作答。"
+                ),
             },
             {"role": "user", "content": json.dumps({"历史": history[-3:], "最后一句": query}, ensure_ascii=False)},
         ]
@@ -155,7 +159,7 @@ def ask(query, history=(), root=DEFAULT_INDEX, mode="rerank", min_rerank_score=N
         draft = Draft(
             status="insufficient",
             findings=[],
-            missing=[f"检索最高相关度（{top_score:.4f}）低于安全阈值（{threshold:.2f}），当前知识库无直接依据"],
+            missing=[f"检索最高相关度（{top_score:.4f}）低于安全阈值（{threshold:.3f}），当前知识库无直接依据"],
         )
     else:
         method = "llm"
